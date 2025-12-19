@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>경제 뉴스 AI</title>
+    <!--외부 폰트 가져오기 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/4.7.0/css/font-awesome.min.css"><!--클라우드 플레어 터지면 아이콘 안보임-->
+    <style>
+        /* 웹 디자인 */
+        .news-container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .news-card {
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            background-color: #fff;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .news-content {
+            flex: 1;
+            margin-right: 20px;
+        }
+        .news-title {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        .news-body {
+            font-size: 0.95rem;
+            color: #666;
+            margin-bottom: 10px;
+        }
+        .btn-summarize {
+            min-width: 100px;
+        }
+        .summary-box {
+            margin-top: 15px;
+            padding: 15px;
+            background-color: #f0f8ff;
+            border-radius: 5px;
+            border-left: 4px solid #007bff;
+            display: none;
+        }
+    </style>
+</head>
+<body class="bg-light">
+
+<div class="news-container">
+    <h1 class="text-center mb-4">AI 경제 뉴스</h1>
+    
+    <!-- 검색창 -->
+    <div class="input-group mb-5">
+        <input type="text" id="keywordInput" class="form-control form-control-lg" placeholder="관심사를 입력하세요 (예: 삼성전자, 반도체, 금리)">
+        <button class="btn btn-primary btn-lg" type="button" onclick="searchNews()"><i class="fa fa-search"></i></button>
+    </div>
+
+    <div id="newsList">
+        <!-- 여기에 뉴스 뜸 -->
+    </div>
+</div>
+
+<script>
+    async function searchNews() {
+        //사용자가 입력한 검색어 가져오기
+        const keyword = document.getElementById('keywordInput').value;
+        if (!keyword) {
+            alert('관심사를 입력해주세요!');
+            return;
+        }
+
+        // 뉴스 목록을 보여줄 영역 초기화 및 로딩 표시
+        const newsList = document.getElementById('newsList');
+        newsList.innerHTML = '<div class="text-center">뉴스를 불러오는 중...</div>';
+
+        try {
+            // 백엔드(/api/news)에 검색 요청 보내기
+            const response = await fetch(`/api/news?keyword=${encodeURIComponent(keyword)}`);
+            const data = await response.json();
+
+            // 에러 처리 (서버에서 에러를 보낸 경우)
+            if (data.error) {
+                newsList.innerHTML = `<div class="alert alert-danger">${data.error}</div>`;
+                return;
+            }
+
+            newsList.innerHTML = '';
+            
+            // 받아온 뉴스 데이터 확인 (딥서치 API 구조: data.data가 뉴스 목록)
+            const articles = data.data || [];
+
+            if (articles.length === 0) {
+                newsList.innerHTML = '<div class="text-center">검색 결과가 없습니다.</div>';
+                return;
+            }
+
+            // 각 뉴스 기사를 컨테이너 형태로 화면에 추가
+            articles.forEach((article, index) => {
+                // 기사 내용이 없으면 제목을 대신 사용
+                const content = article.content || article.description || article.title;
+                const articleUrl = article.url || article.content_url; // 뉴스 링크 확인
+
+                const card = document.createElement('div');
+                card.className = 'news-card';
+                card.innerHTML = `
+                    <div class="news-content">
+                        <div class="news-title">
+                            ${articleUrl ? `<a href="${articleUrl}" target="_blank" class="text-decoration-none text-dark">` : ''}
+                            ${article.title}
+                            ${articleUrl ? `</a>` : ''}
+                        </div>
+                        <div class="news-body">${content.substring(0, 150)}...</div>
+                        <div id="summary-${index}" class="summary-box"></div>
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        <button class="btn btn-outline-primary btn-summarize" onclick="summarizeNews('${index}', \`${content.replace(/`/g, "")}\`)">
+                            ✨ AI 요약
+                        </button>
+                        ${articleUrl ? `<a href="${articleUrl}" target="_blank" class="btn btn-outline-secondary btn-sm">🔗 원문 보기</a>` : ''}
+                    </div>
+                `;
+                newsList.appendChild(card);
+            });
+
+        } catch (error) {
+            console.error(error);
+            newsList.innerHTML = '<div class="alert alert-danger">오류가 발생했습니다.</div>';
+        }
+    }
+
+    async function summarizeNews(id, content) {
+        // 요약 결과를 보여줄 박스와 버튼 선택
+        const summaryBox = document.getElementById(`summary-${id}`);
+        const btn = event.target;
+        
+        // 버튼 비활성화 및 로딩 메시지 표시 (중복 클릭 방지)
+        btn.disabled = true;
+        btn.innerText = '요약 중...';
+        summaryBox.style.display = 'block';
+        summaryBox.innerText = 'Gemini가 내용을 분석하고 있습니다...';
+
+        try {
+            // 백엔드(/api/summarize)에 요약 요청 보내기 (POST 방식)
+            const response = await fetch('/api/summarize', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ content: content })
+            });
+            const data = await response.json();
+
+            // 결과 표시
+            if (data.summary) {
+                summaryBox.innerHTML = `<strong>[AI 요약]</strong><br>${data.summary}`;
+            } else if (data.error) {
+                summaryBox.innerText = `⚠️ 오류: ${data.error}`;
+            } else {
+                summaryBox.innerText = '요약에 실패했습니다.';
+            }
+        } catch (error) {
+            summaryBox.innerText = '오류가 발생했습니다.';
+        } finally {
+            // 작업 완료 후 버튼 상태 복구
+            btn.disabled = false;
+            btn.innerText = '✨ AI 요약';
+        }
+    }
+</script>
+
+</body>
+</html>
